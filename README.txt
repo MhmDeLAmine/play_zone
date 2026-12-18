@@ -1,11 +1,8 @@
-NEON DRIFT - your own website with Google ads
-1. Host this folder as a static site (Cloudflare Pages, Netlify, GitHub Pages...). index.html must be at the root.
-2. Apply for AdSense / Google H5 Games Ads and wait for approval. Your site needs real content and a privacy policy (privacy.html is a template: fill it in).
-3. In index.html replace ca-pub-XXXXXXXXXXXXXXXX (two places) with your publisher ID.
-4. Keep data-adbreak-test="on" while testing. Remove it only when Google approves your site for live ads.
-5. Add the ads.txt file Google gives you at the site root.
-Game: 12 campaign stages (finish line, 3 stars, 6 visual worlds, trucks, barriers, crosswind), endless mode,
-coins on the road, a garage with 8 buyable cars (in-game coins only, no real-money purchases), pause, English and Arabic.
-Ads: midgame ad when starting the next stage or retrying (about every second time), rewarded video for CONTINUE after a crash
-and for +150 coins in the garage. Rewarded ads are always optional.
-Add ?adtest=1 to the URL on a build without any ad SDK to preview the ad flow with a fake 2 second ad.
+خطوات التشغيل
+1) اختبار محلي: داخل المجلد شغّل  python3 -m http.server 8000  ثم افتح http://localhost:8000
+2) إضافة لعبة: ضع ملف اللعبة في games/ ثم أضف سطرًا في SITE.games داخل index.html
+3) الإعلانات: أنشئ حسابًا في Google AdSense، أضف موقعك، ثم ضع معرّف ca-pub في SITE.ads.client
+   وأرقام الوحدات في slotTop و slotMid. عدّل ads.txt ليحمل رقم ناشرك الحقيقي.
+4) النشر: ارفع المجلد كاملًا إلى Netlify أو Cloudflare Pages أو GitHub Pages، واربط دومينك الخاص.
+5) قبل التقديم لـ AdSense: دومين خاص، صفحة خصوصية (موجودة)، ومحتوى أصلي كافٍ.
+ملاحظة: لزوّار الاتحاد الأوروبي وبريطانيا تحتاج نافذة موافقة معتمدة (CMP) من AdSense.
