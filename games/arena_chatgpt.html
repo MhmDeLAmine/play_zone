@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Star Drift</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: #fff;
+    font-family: system-ui, sans-serif;
+    background: radial-gradient(circle at top, #1c2453, #080b19 70%);
+  }
+  .wrapper { width: min(94vw, 720px); text-align: center; }
+  h1 { margin: 12px 0 4px; letter-spacing: 3px; font-size: 1.5rem; }
+  .subtitle { color: #aab4db; margin: 0 0 12px; font-size: .9rem; }
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    max-height: 78vh;
+    margin: auto;
+    background: #090e24;
+    border: 1px solid #53618f;
+    border-radius: 16px;
+    box-shadow: 0 20px 80px #0009, 0 0 35px #566cff22;
+    touch-action: none;
+  }
+  .hint { color: #9ca8d0; font-size: .8rem; }
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <h1>✦ STAR DRIFT ✦</h1>
+  <p class="subtitle">Collect stars. Dodge danger. Beat your best.</p>
+  <canvas id="game" width="540" height="720"
+          aria-label="Star Drift game"></canvas>
+  <p class="hint">WASD / Arrow keys or drag to move · Space to restart</p>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+
+let keys = {};
+let player, stars, enemies, particles, dust;
+let score, best, elapsed, spawnTimer, state, lastTime, pointerTarget;
+
+try { best = Number(localStorage.getItem("starDriftBest")) || 0; }
+catch { best = 0; }
+
+function random(min, max) { return Math.random() * (max - min) + min; }
+function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+
+function reset() {
+  player = { x: W / 2, y: H - 100, r: 15 };
+  stars = [];
+  enemies = [];
+  particles = [];
+  dust = Array.from({ length: 65 }, () => ({
+    x: random(0, W), y: random(0, H),
+    r: random(.5, 2), speed: random(15, 55)
+  }));
+  score = 0;
+  elapsed = 0;
+  spawnTimer = 0;
+  pointerTarget = null;
+  state = "playing";
+}
+
+function burst(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const angle = random(0, Math.PI * 2);
+    const speed = random(40, 220);
+    particles.push({
+      x, y, vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: random(.3, .8), maxLife: .8,
+      size: random(2, 5), color
+    });
+  }
+}
+
+function collides(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r;
+}
+
+function endGame() {
+  state = "gameover";
+  burst(player.x, player.y, "#70e7ff", 35);
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem("starDriftBest", best); } catch {}
+  }
+}
+
+function update(dt) {
+  for (const d of dust) {
+    d.y += d.speed * dt;
+    if (d.y > H) { d.y = 0; d.x = random(0, W); }
+  }
+
+  for (const p of particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  if (state !== "playing") return;
+
+  elapsed += dt;
+  const speed = 300;
+  let dx = (keys.ArrowRight || keys.d ? 1 : 0)
+         - (keys.ArrowLeft || keys.a ? 1 : 0);
+  let dy = (keys.ArrowDown || keys.s ? 1 : 0)
+         - (keys.ArrowUp || keys.w ? 1 : 0);
+  if (dx || dy) {
+    const length = Math.hypot(dx, dy);
+    player.x += dx / length * speed * dt;
+    player.y += dy / length * speed * dt;
+  }
+  if (pointerTarget) {
+    const vx = pointerTarget.x - player.x;
+    const vy = pointerTarget.y - player.y;
+    const distance = Math.hypot(vx, vy);
+    if (distance > 1) {
+      const step = Math.min(distance, speed * 1.5 * dt);
+      player.x += vx / distance * step;
+      player.y += vy / distance * step;
+    }
+  }
+  player.x = clamp(player.x, player.r, W - player.r);
+  player.y = clamp(player.y, player.r, H - player.r);
+
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    const difficulty = Math.min(elapsed / 45, 2);
+    enemies.push({
+      x: random(24, W - 24), y: -30,
+      r: random(13, 24), speed: random(130, 210) + difficulty * 50,
+      spin: random(0, 6.28)
+    });
+    if (Math.random() < .65 || stars.length === 0) {
+      stars.push({ x: random(25, W - 25), y: -20, r: 11, speed: 115 });
+    }
+    spawnTimer = Math.max(.3, .85 - difficulty * .2);
+  }
+
+  for (const e of enemies) {
+    e.y += e.speed * dt;
+    e.spin += dt * 2;
+    if (collides(player, e)) { endGame(); break; }
+  }
+  for (const s of stars) {
+    s.y += s.speed * dt;
+    if (!s.collected && collides(player, s)) {
+      s.collected = true;
+      score += 10;
+      burst(s.x, s.y, "#ffd66b");
+    }
+  }
+  enemies = enemies.filter(e => e.y < H + 40);
+  stars = stars.filter(s => s.y < H + 30 && !s.collected);
+}
+
+function starShape(x, y, outer, inner, points = 5) {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const angle = -Math.PI / 2 + i * Math.PI / points;
+    const r = i % 2 ? inner : outer;
+    const px = x + Math.cos(angle) * r;
+    const py = y + Math.sin(angle) * r;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#111a3b");
+  bg.addColorStop(1, "#080b1c");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const d of dust) {
+    ctx.fillStyle = "#b5c7ff88";
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const s of stars) {
+    ctx.save();
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#ffcc55";
+    ctx.fillStyle = "#ffe084";
+    starShape(s.x, s.y, 13, 6);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  for (const e of enemies) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.spin);
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#ff4c70";
+    ctx.fillStyle = "#f05271";
+    starShape(0, 0, e.r, e.r * .72, 7);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (state === "playing") {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.shadowBlur = 25;
+    ctx.shadowColor = "#4fe4ff";
+    ctx.fillStyle = "#72edff";
+    ctx.beginPath();
+    ctx.moveTo(0, -19);
+    ctx.lineTo(15, 14);
+    ctx.lineTo(0, 9);
+    ctx.lineTo(-15, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(0, 1, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 22px system-ui";
+  ctx.textAlign = "left";
+  ctx.fillText("SCORE  " + score, 22, 38);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#aab8e7";
+  ctx.font = "bold 16px system-ui";
+  ctx.fillText("BEST  " + Math.max(best, score), W - 22, 36);
+
+  if (state === "gameover") {
+    ctx.fillStyle = "#060a1ccc";
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 42px system-ui";
+    ctx.fillText("GAME OVER", W / 2, H / 2 - 40);
+    ctx.fillStyle = "#ffd66b";
+    ctx.font = "bold 25px system-ui";
+    ctx.fillText("Score: " + score, W / 2, H / 2 + 5);
+    ctx.fillStyle = "#c2cbee";
+    ctx.font = "18px system-ui";
+    ctx.fillText("Press Space or tap to play again", W / 2, H / 2 + 55);
+  }
+}
+
+function loop(time) {
+  const dt = Math.min((time - lastTime) / 1000 || 0, .033);
+  lastTime = time;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener("keydown", e => {
+  const key = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key))
+    e.preventDefault();
+  keys[key.startsWith("arrow") ? "Arrow" + key.slice(5, 6).toUpperCase() + key.slice(6) : key] = true;
+  if (key === " " && state === "gameover") reset();
+});
+window.addEventListener("keyup", e => {
+  const key = e.key.toLowerCase();
+  keys[key.startsWith("arrow") ? "Arrow" + key.slice(5, 6).toUpperCase() + key.slice(6) : key] = false;
+});
+window.addEventListener("blur", () => { keys = {}; pointerTarget = null; });
+
+function pointerPosition(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * W / rect.width,
+    y: (e.clientY - rect.top) * H / rect.height
+  };
+}
+canvas.addEventListener("pointerdown", e => {
+  if (state === "gameover") { reset(); return; }
+  canvas.setPointerCapture(e.pointerId);
+  pointerTarget = pointerPosition(e);
+});
+canvas.addEventListener("pointermove", e => {
+  if (canvas.hasPointerCapture(e.pointerId)) pointerTarget = pointerPosition(e);
+});
+canvas.addEventListener("pointerup", () => { pointerTarget = null; });
+canvas.addEventListener("pointercancel", () => { pointerTarget = null; });
+
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
